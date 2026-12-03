@@ -3,6 +3,8 @@
  * @description Catppuccin Frappé theme, using the official color palette
  * @version 1.0.0
  * @author cmyksoda
+ * @source https://catppuccin.com
+ * @license MIT, Copyright (c) 2021 Catppuccin
  */
 :root {
   --bg-tertiary: #232634;
@@ -19,4 +21,3 @@
   --channeltextarea-background: #414559;
   --button-filled-brand-text: #232634;
 }
-
