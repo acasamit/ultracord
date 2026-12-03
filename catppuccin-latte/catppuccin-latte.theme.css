@@ -1,0 +1,22 @@
+/**
+ * @name Catppuccin Latte
+ * @description Catppuccin Latte theme, using the official color palette
+ * @version 1.0.0
+ * @author cmyksoda
+ */
+:root {
+  --bg-tertiary: #dce0e8;
+  --bg-secondary: #e6e9ef;
+  --bg-primary: #eff1f5;
+  --bg-elevated: #ccd0da;
+  --accent-color: #8839ef;
+  --text-normal: #4c4f69;
+  --text-muted: #8c8fa1;
+  --ui-border-color: #dfe2ea;
+  --text-link: #1e66f5;
+  --header-primary: #4c4f69;
+  --mention-foreground: #1e66f5;
+  --channeltextarea-background: #ccd0da;
+  --button-filled-brand-text: #eff1f5;
+}
+

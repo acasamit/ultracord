@@ -1,0 +1,22 @@
+/**
+ * @name Catppuccin Frappé
+ * @description Catppuccin Frappé theme, using the official color palette
+ * @version 1.0.0
+ * @author cmyksoda
+ */
+:root {
+  --bg-tertiary: #232634;
+  --bg-secondary: #292c3c;
+  --bg-primary: #303446;
+  --bg-elevated: #414559;
+  --accent-color: #ca9ee6;
+  --text-normal: #c6d0f5;
+  --text-muted: #838ba7;
+  --ui-border-color: #373b4e;
+  --text-link: #8caaee;
+  --header-primary: #c6d0f5;
+  --mention-foreground: #8caaee;
+  --channeltextarea-background: #414559;
+  --button-filled-brand-text: #232634;
+}
+
