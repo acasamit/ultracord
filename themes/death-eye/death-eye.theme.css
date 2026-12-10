@@ -3,7 +3,7 @@
  * @description Pixelated violet eye opening in swirling tendril terrain with chromatic aberration and noise grain.
  * @author Toxin.Zero
  * @tags horror, retro
- * @version 1.3.0
+ * @version 1.3.1
  * @mode dark
  */
 
@@ -241,7 +241,9 @@
         let iTime = sunbird.time;
         let frag_coord = vec2f(pos.x, res.y - pos.y);
 
-        let pf = floor(frag_coord / PIXELIZE) * PIXELIZE;
+        // Blocks of PIXELIZE Discord pixels, so a scaled-down preview looks like Discord.
+        let block = max(PIXELIZE * sunbird.scale, 1.0);
+        let pf = floor(frag_coord / block) * block;
         let uv = pf / res;
 
         let off = vec2f(1.0 / INVERSE_CHROMA_OFF);
