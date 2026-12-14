@@ -17,6 +17,9 @@
  * @param galaxy_tilt number -0.45 -1.2..1.2 Milky Way angle
  * @param nebula_tint color #f5daab Milky Way color
  * @param star_interact switch on Interactive starlight
+ * @param cursor_trail switch off Cursor trail
+ * @param trail_size number 1 0.4..2.5 Trail size
+ * @param trail_length number 1 0.4..2.5 Trail length
  * @param parallax switch on Parallax with mouse
  */
 
@@ -232,7 +235,8 @@
          let memo2 = sunbird_texel(vec2i(2, 0));
          let dt = select(0.0, min(fract(fract(sunbird.time) - memo2.y + 1.0), 0.05), sunbird.frame >= 1.0);
          let eased = mix(memo2.x, sunbird.mouse_down, 1.0 - exp(-dt * select(4.5, 8.0, sunbird.mouse_down > memo2.x)));
-         let trail = select(mix(memo2.zw, sunbird.mouse, 1.0 - exp(-dt * 5.2)), sunbird.mouse, sunbird.frame < 1.0 || length(sunbird.mouse - memo2.zw) > 300.0);
+         let trail_rate = 5.2 / max(sunbird.param.trail_length, 0.2);
+         let trail = select(mix(memo2.zw, sunbird.mouse, 1.0 - exp(-dt * trail_rate)), sunbird.mouse, sunbird.frame < 1.0 || length(sunbird.mouse - memo2.zw) > 300.0);
          return vec4f(eased, fract(sunbird.time), trail.x, trail.y);
       }
 
@@ -389,13 +393,14 @@
          return vec3f(0.0);
       }
       // Subtle Inkwell-style fluid curl along the ribbon edges.
+      let t_size = sunbird.param.trail_size;
       let wisp = vec2f(
          noise2(p / (36.0 * s) + vec2f(t * 0.35, -t * 0.22)),
          noise2(p / (36.0 * s) + vec2f(-t * 0.25, t * 0.31) + vec2f(5.2, 1.7))
       ) - vec2f(0.5);
-      let q = p + wisp * (14.0 * s);
-      let d_core = segment(q, tail, head) / (13.0 * s);
-      let d_halo = segment(q, tail, head) / (28.0 * s);
+      let q = p + wisp * (14.0 * s * t_size);
+      let d_core = segment(q, tail, head) / (13.0 * s * t_size);
+      let d_halo = segment(q, tail, head) / (28.0 * s * t_size);
       let speed_fade = clamp(span / (16.0 * s), 0.0, 1.0);
       let glow = (exp(-d_core * d_core) * 0.72 + exp(-d_halo * d_halo) * 0.38) * speed_fade;
       // Gentle Inkwell-inspired color shift across the trail.
@@ -467,8 +472,8 @@
 
       color = mix(color, moon_sample.rgb, moon_sample.a);
 
-      // Subtle stardust cursor trail when interactive starlight is enabled.
-      if (sunbird.param.star_interact > 0.5) {
+      // Subtle stardust cursor trail (off by default, adjustable via Trail size / length).
+      if (sunbird.param.cursor_trail > 0.5) {
          let memo2_t = sunbird_texel(vec2i(2, 0));
          color += cursor_trail(pos.xy, memo2_t, sunbird.scale, t, smoothstep(0.0, 1.0, memo2_t.x));
       }
