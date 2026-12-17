@@ -1,9 +1,9 @@
 /**
  * @name Moonphase
- * @description A physically lit 3D procedural Moon in real-time astronomical phase over an interactive Milky Way star cluster and translucent dark-slate surfaces.
- * @author Ultracord
+ * @description Live moon phase that replicates how the Moon appears in the night sky. Milky way star clusters in the backdrop, interactive starlight, and a subtle cursor trail are included for extra ambience. The moon's size, crater depth, corona glow, and earthshine can be adjusted to taste.
+ * @author suwupnil
  * @tags space
- * @version 1.0.1
+ * @version 1.1
  * @mode dark
  * @param phase select live|new|waxing-crescent|first-quarter|waxing-gibbous|full|waning-gibbous|last-quarter|waning-crescent Lunar phase
  * @param size number 1 0.5..1.8 Moon size
@@ -17,12 +17,14 @@
  * @param galaxy_tilt number -0.45 -1.2..1.2 Milky Way angle
  * @param nebula_tint color #f5daab Milky Way color
  * @param star_interact switch on Interactive starlight
+ * @param cursor_trail switch off Cursor trail
+ * @param trail_size number 1 0.4..2.5 Trail size
+ * @param trail_length number 1 0.4..2.5 Trail length
  * @param parallax switch on Parallax with mouse
  */
 
 :root {
    --app-frame-background: rgb(0 0 0 / 0%);
-   --app-frame-border: #00000000;
    --bg-tertiary: rgb(5 8 16 / 24%);
    --bg-secondary: rgb(7 10 20 / 20%);
    --bg-primary: rgb(8 12 22 / 22%);
@@ -38,39 +40,15 @@
    --ui-border-color: rgb(155 184 255 / 15%);
 }
 
-/* The user panel is see-through, so the lists end above it instead of going under. */
-#rail-nav {
-   padding-bottom: 28px;
-   overflow: hidden;
-}
-
-#sidebar-nav {
-   padding-bottom: 16px;
-   overflow: hidden;
-}
-
-/* Discord's frame line, redrawn to end there too: its top and corner, then the divider. */
-#app-body::before {
-   content: "";
-   position: absolute;
-   top: 0;
-   left: 71px;
-   right: 0;
-   height: 24px;
-   border-color: rgb(255 255 255 / 6%);
-   border-top-width: 1dpx;
-   border-left-width: 1dpx;
-   border-radius: 12px 0 0 0;
-}
-
-#rail-nav::after {
-   content: "";
-   position: absolute;
-   top: 24px;
-   right: 0;
-   bottom: 28px;
-   width: 1dpx;
-   background: rgb(255 255 255 / 6%);
+/* Frosted panels: translucent fills let the blurred shader read through.
+   The chat pane keeps its own tokens. */
+#rail-nav,
+#sidebar-nav,
+#member-list,
+#user-panels,
+#channel-header,
+#title-bar {
+   background: rgb(13 18 32 / 60%);
 }
 
 @shader background {
@@ -268,7 +246,8 @@
          let memo2 = sunbird_texel(vec2i(2, 0));
          let dt = select(0.0, min(fract(fract(sunbird.time) - memo2.y + 1.0), 0.05), sunbird.frame >= 1.0);
          let eased = mix(memo2.x, sunbird.mouse_down, 1.0 - exp(-dt * select(4.5, 8.0, sunbird.mouse_down > memo2.x)));
-         let trail = select(mix(memo2.zw, sunbird.mouse, 1.0 - exp(-dt * 5.2)), sunbird.mouse, sunbird.frame < 1.0 || length(sunbird.mouse - memo2.zw) > 300.0);
+         let trail_rate = 5.2 / max(sunbird.param.trail_length, 0.2);
+         let trail = select(mix(memo2.zw, sunbird.mouse, 1.0 - exp(-dt * trail_rate)), sunbird.mouse, sunbird.frame < 1.0 || length(sunbird.mouse - memo2.zw) > 300.0);
          return vec4f(eased, fract(sunbird.time), trail.x, trail.y);
       }
 
@@ -425,13 +404,14 @@
          return vec3f(0.0);
       }
       // Subtle Inkwell-style fluid curl along the ribbon edges.
+      let t_size = sunbird.param.trail_size;
       let wisp = vec2f(
          noise2(p / (36.0 * s) + vec2f(t * 0.35, -t * 0.22)),
          noise2(p / (36.0 * s) + vec2f(-t * 0.25, t * 0.31) + vec2f(5.2, 1.7))
       ) - vec2f(0.5);
-      let q = p + wisp * (14.0 * s);
-      let d_core = segment(q, tail, head) / (13.0 * s);
-      let d_halo = segment(q, tail, head) / (28.0 * s);
+      let q = p + wisp * (14.0 * s * t_size);
+      let d_core = segment(q, tail, head) / (13.0 * s * t_size);
+      let d_halo = segment(q, tail, head) / (28.0 * s * t_size);
       let speed_fade = clamp(span / (16.0 * s), 0.0, 1.0);
       let glow = (exp(-d_core * d_core) * 0.72 + exp(-d_halo * d_halo) * 0.38) * speed_fade;
       // Gentle Inkwell-inspired color shift across the trail.
@@ -442,12 +422,22 @@
       return tint * glow * (0.36 + 0.24 * click_eased);
    }
 
-   @fragment
-   fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-      let res = max(sunbird.resolution, vec2f(1.0));
-      let t = sunbird.time;
-      let tw_t = t * sunbird.param.twinkle;
-      let uv = (pos.xy - 0.5 * res) / res.y;
+   // Frosted-panel mask in Discord layout pixels (pos / sunbird.scale):
+   // 1 inside the server rail, sidebar, member list and header bars,
+   // 0 over the chat itself.
+   fn panel_mask(p: vec2f, res: vec2f) -> f32 {
+      let px = max(sunbird.scale, 0.01);
+      let d = p / px;
+      let w = res.x / px;
+      let left = 1.0 - smoothstep(306.0, 314.0, d.x);
+      let top = 1.0 - smoothstep(86.0, 94.0, d.y);
+      let right = smoothstep(w - 244.0, w - 236.0, d.x);
+      return clamp(max(max(left, top), right), 0.0, 1.0);
+   }
+
+   // One pixel of the whole backdrop scene: sky, milky way, stars, moon, trail.
+   fn scene_color(pos: vec2f, res: vec2f, t: f32, tw_t: f32, memo2: vec4f) -> vec3f {
+      let uv = (pos - 0.5 * res) / res.y;
       let mouse_uv = (sunbird.mouse - 0.5 * res) / res.y;
       let look = mouse_uv * sunbird.param.parallax;
 
@@ -471,13 +461,12 @@
       // Sample cached moon from the persistent buffer (with parallax offset).
       var moon_sample = vec4f(0.0);
       if (r < 1.04) {
-         let sample_pos = clamp(pos.xy + shift * res.y, vec2f(3.5, 1.5), res - vec2f(0.5));
+         let sample_pos = clamp(pos + shift * res.y, vec2f(3.5, 1.5), res - vec2f(0.5));
          moon_sample = sunbird_buffer(sample_pos);
       }
 
       // Milky Way star cluster behind the moon & sky stars.
       if (sunbird.param.milky_way > 0.5 && moon_sample.a < 0.999) {
-         let memo2 = sunbird_texel(vec2i(2, 0));
          let click_eased = smoothstep(0.0, 1.0, memo2.x);
          color += milky_way_cluster(uv, mouse_uv, look, t, tw_t, click_eased) * (1.0 - moon_sample.a);
       }
@@ -503,15 +492,41 @@
 
       color = mix(color, moon_sample.rgb, moon_sample.a);
 
-      // Subtle stardust cursor trail when interactive starlight is enabled.
-      if (sunbird.param.star_interact > 0.5) {
-         let memo2_t = sunbird_texel(vec2i(2, 0));
-         color += cursor_trail(pos.xy, memo2_t, sunbird.scale, t, smoothstep(0.0, 1.0, memo2_t.x));
+      // Subtle stardust cursor trail (off by default, adjustable via Trail size / length).
+      if (sunbird.param.cursor_trail > 0.5) {
+         color += cursor_trail(pos, memo2, sunbird.scale, t, smoothstep(0.0, 1.0, memo2.x));
       }
 
       color *= 0.82 + 0.18 * sunbird.focused;
       // Subtle dither to keep dark gradients smooth.
-      color += (hash21(pos.xy + fract(t) * 100.0) - 0.5) / 255.0;
-      return vec4f(max(color, vec3f(0.0)), 1.0);
+      color += (hash21(pos + fract(t) * 100.0) - 0.5) / 255.0;
+      return max(color, vec3f(0.0));
+   }
+
+   @fragment
+   fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+      let res = max(sunbird.resolution, vec2f(1.0));
+      let t = sunbird.time;
+      let tw_t = t * sunbird.param.twinkle;
+      let memo2 = sunbird_texel(vec2i(2, 0));
+
+      var color = scene_color(pos.xy, res, t, tw_t, memo2);
+      let mask = panel_mask(pos.xy, res);
+      if (mask > 0.001) {
+         // Frosted panels: average the scene over a 3x3 tap grid so the
+         // shader diffuses into a blur behind Discord's translucent fills.
+         let r = 20.0 * sunbird.scale;
+         var acc = color;
+         acc += scene_color(pos.xy + vec2f(r, 0.0), res, t, tw_t, memo2);
+         acc += scene_color(pos.xy - vec2f(r, 0.0), res, t, tw_t, memo2);
+         acc += scene_color(pos.xy + vec2f(0.0, r), res, t, tw_t, memo2);
+         acc += scene_color(pos.xy - vec2f(0.0, r), res, t, tw_t, memo2);
+         acc += scene_color(pos.xy + vec2f(r * 0.72, r * 0.72), res, t, tw_t, memo2);
+         acc += scene_color(pos.xy - vec2f(r * 0.72, r * 0.72), res, t, tw_t, memo2);
+         acc += scene_color(pos.xy + vec2f(r * 0.72, -r * 0.72), res, t, tw_t, memo2);
+         acc += scene_color(pos.xy - vec2f(r * 0.72, -r * 0.72), res, t, tw_t, memo2);
+         color = mix(color, acc / 9.0, mask);
+      }
+      return vec4f(color, 1.0);
    }
 }
