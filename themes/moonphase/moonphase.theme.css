@@ -3,7 +3,7 @@
  * @description Live moon phase that replicates how the Moon appears in the night sky. Milky way star clusters in the backdrop, interactive starlight, and a subtle cursor trail are included for extra ambience. The moon's size, crater depth, corona glow, and earthshine can be adjusted to taste.
  * @author suwupnil
  * @tags space
- * @version 1.1
+ * @version 1.1.0
  * @mode dark
  * @param phase select live|new|waxing-crescent|first-quarter|waxing-gibbous|full|waning-gibbous|last-quarter|waning-crescent Lunar phase
  * @param size number 1 0.5..1.8 Moon size
