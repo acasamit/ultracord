@@ -2,7 +2,7 @@
  * @name Tinesight
  * @description Dawn in a misty whitetail woods. Fog drifts between the trunks and light falls through it. Leaves come down while you type, an arrow with a lighted nock thunks into a tree when you send, your bow sight settles on the buck when you're pinged, and he blows steam into the cold air on a DM. Hunt like it's real.
  * @author PicSoul
- * @version 0.2.1
+ * @version 0.3.0
  * @tags games, nature
  * @mode dark
  * @image tinesight.jpg
@@ -109,9 +109,17 @@
    // How thick it is: 1 was the first, chunkier arrow.
    const ARROW_THICK: f32 = 0.6;
    const FLIGHT: f32 = 0.3;
-   // The bow sight: housing radius and the gap between pins.
-   const RING: f32 = 150.0;
-   const PIN_GAP: f32 = 34.0;
+   // The bow drawn when you're pinged (in `parts`, BOW_ATLAS): how many scene
+   // pixels each of its pixels takes, close enough that its sight housing is
+   // about as big as the old sight's ring; how far below its pin it starts,
+   // and how much it is tilted then, as it is brought up over BOW_UP
+   // seconds; and how its light is dimmed and warmed for the dawn.
+   const BOW_SCALE: f32 = 4.3;
+   const BOW_DROP: f32 = 2600.0;
+   const BOW_TILT: f32 = -0.35;
+   const BOW_UP: f32 = 1.2;
+   const BOW_SHADE: vec3f = vec3f(0.55, 0.48, 0.40);
+   const PIN_GLOW: vec3f = vec3f(0.45, 1.0, 0.25);
    // How fast the mist drifts (there's no room left for it as a setting).
    const MIST_DRIFT: f32 = 1.0;
    // The logo watermark: its width and center as fractions of the window's
@@ -160,8 +168,11 @@
    const LANDING_FRAMES: f32 = 80.0;
    const LANDING_COLS: f32 = 10.0;
    const LANDING_FEET: f32 = 0.987;
+   const BOW_ATLAS: vec4f = vec4f(1134.0, 4.0, 174.0, 1090.0);
+   const BOW_PIN: vec2f = vec2f(115.6, 441.2);
+   const BOW_RING: vec3f = vec3f(113.5, 440.0, 33.0);
    const PARTS_GAP: f32 = 4.0;
-   const PARTS_SIZE: vec2f = vec2f(1134.0, 1163.0);
+   const PARTS_SIZE: vec2f = vec2f(1312.0, 1163.0);
    // Big birds may cross every BIRD_EVERY seconds, BIRD_SIZE scene pixels
    // wide, flapping at BIRD_FPS frames a second, and gliding on frame
    // BIRD_GLIDE.
@@ -496,55 +507,40 @@
       peep:  f32,
    }
 
-   // A three-pin bow sight held on the buck's vitals, `age` seconds after
-   // the ping: it comes down from above as the bow is drawn and settles,
-   // swaying a little with every breath.
-   fn draw_sight(sp: vec2f, age: f32, t: f32, spx: f32) -> Sight {
+   // The bow, drawn and held with its fiber pin on the buck's vitals, `age`
+   // seconds after the ping: it comes up from below, tilting upright as it
+   // rises, settles and sways a little with every breath, and unless it is
+   // held up all the time (`always`), goes back down after a while. Its
+   // green fiber pin and level glow.
+   fn draw_sight(sp: vec2f, age: f32, t: f32, always: bool) -> Sight {
       var out_paint = Paint(vec4f(0.0), vec3f(0.0));
-      let rise = 1.0 - smoothstep(0.0, 1.1, age);
+      let up = clamp(age / BOW_UP, 0.0, 1.0);
+      let down = select(smoothstep(7.6, 8.8, age), 0.0, always);
+      let away = max((1.0 - up) * (1.0 - up) * (1.0 - up), down * down);
       let amp = 7.0 + 26.0 * exp(-0.7 * age);
       let sway = (vec2f(noise(vec2f(t * 0.7, 1.3)), noise(vec2f(t * 0.6, 7.1))) - 0.5) * 2.0 * amp
          + vec2f(0.0, sin(t * 1.3) * amp * 0.4);
-      let center = VITALS + vec2f(0.0, PIN_GAP) + sway - vec2f(0.0, 320.0 * rise * rise);
-      let rel = sp - center;
-      let d = length(rel);
-      let aa = spx * 0.75;
-      let peep = smoothstep(RING * 1.9, RING * 3.4, d);
-      if (d > RING + 40.0) {
+      let pin = VITALS + sway + vec2f(0.0, BOW_DROP * away);
+      let turn = BOW_TILT * away;
+
+      // Darker around the peep once the bow is up, centred on the housing.
+      let ring = pin + rotate((BOW_RING.xy - BOW_PIN) * BOW_SCALE, turn);
+      let radius = BOW_RING.z * BOW_SCALE;
+      let peep = smoothstep(radius * 1.9, radius * 3.4, length(sp - ring)) * (1.0 - away);
+
+      // Where in the bow's picture this point falls.
+      let img = BOW_PIN + rotate(sp - pin, -turn) / BOW_SCALE;
+      if (any(img < vec2f(0.0)) || any(img > BOW_ATLAS.zw)) {
          return Sight(out_paint, peep);
       }
-
-      // The housing: a dark ring with a thin glowing ring inside it.
-      let inner = RING - 16.0;
-      let housing = band(d, inner, RING, aa);
-      var c = vec3f(0.06, 0.06, 0.06) + vec3f(0.12, 0.10, 0.08) * smoothstep(RING - 4.0, RING, d);
-      var cover = housing * 0.95;
-      out_paint.glow += vec3f(0.45, 1.0, 0.3) * band(d, inner - 1.2, inner + 0.4, aa) * 0.35;
-
-      // Three pins coming in from the right, each a dark post with a lit
-      // fiber at its tip: green, yellow and red, top to bottom.
-      for (var i = 0; i < 3; i++) {
-         let fi = f32(i);
-         let py = (fi - 1.0) * PIN_GAP;
-         let reach = sqrt(max(inner * inner - py * py, 0.0));
-         let post = band(rel.x, 0.0, reach, aa) * (1.0 - smoothstep(1.6 - aa, 1.6 + aa, abs(rel.y - py)));
-         cover = max(cover, post * 0.95);
-         let fiber = select(select(vec3f(1.0, 0.16, 0.10), vec3f(1.0, 0.85, 0.12), i == 1), vec3f(0.35, 1.0, 0.25), i == 0);
-         let td = length(rel - vec2f(0.0, py));
-         let dot_core = 1.0 - smoothstep(3.6 - aa, 3.6 + aa, td);
-         out_paint.glow += fiber * (dot_core * 1.6 + exp(-td * td / (2.0 * 7.0 * 7.0)) * 0.55);
-      }
-
-      // A level bubble at the bottom, its bubble drifting as the bow cants.
-      let lv = rel - vec2f(0.0, inner - 16.0);
-      let tube = band(lv.x, -24.0, 24.0, aa) * band(lv.y, -6.0, 6.0, aa);
-      c = mix(c, vec3f(0.16, 0.24, 0.10), tube * (1.0 - housing));
-      cover = max(cover, tube * 0.85);
-      let bubble_at = clamp(sway.x * 0.35, -16.0, 16.0);
-      let bd = length(lv - vec2f(bubble_at, 0.0));
-      out_paint.glow += vec3f(0.75, 0.9, 0.55) * (1.0 - smoothstep(4.0 - aa, 4.0 + aa, bd)) * tube * 0.4;
-
-      out_paint.body = vec4f(c * cover, cover);
+      let tex = sunbird_image_parts((BOW_ATLAS.xy + img) / PARTS_SIZE);
+      out_paint.body = vec4f(tex.rgb * BOW_SHADE * tex.a, tex.a);
+      // The lit fiber and level: whatever in the picture is green glows,
+      // with a halo round the pin.
+      let green = max(tex.g - max(tex.r, tex.b), 0.0) * tex.a;
+      let dp = length(sp - pin);
+      out_paint.glow += PIN_GLOW * (green * 0.7 + exp(-dp * dp / (2.0 * 9.0 * 9.0)) * 1.1
+         + exp(-dp * dp / (2.0 * 26.0 * 26.0)) * 0.25);
       return Sight(out_paint, peep);
    }
 
@@ -795,11 +791,10 @@
 
       // The bow sight on the buck, when you're pinged.
       let sight_mode = sunbird.param.sight;
-      let aim = shown(sight_mode, smoothstep(0.0, 0.35, sunbird.mention)
-         * (1.0 - smoothstep(7.5, 9.5, sunbird.mention)));
+      let aim = shown(sight_mode, step(0.0, sunbird.mention) * (1.0 - step(9.0, sunbird.mention)));
       if (aim > 0.0) {
          let age = select(sunbird.mention, 30.0, sight_mode == 1u);
-         let held = draw_sight(sp, age, t, spx);
+         let held = draw_sight(sp, age, t, sight_mode == 1u);
          col *= 1.0 - held.peep * sunbird.param.peep * 0.75 * aim;
          col = col * (1.0 - held.paint.body.a * aim) + held.paint.body.rgb * aim;
          emit += held.paint.glow * aim;
