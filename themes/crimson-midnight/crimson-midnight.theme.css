@@ -1,0 +1,45 @@
+/**
+ * @name Crimson Midnight
+ * @description Black panels with dark red accents and red outlines. Made for Discord Phoenix 2.0.101652.
+ * @version 1.3.0
+ * @tags minimal, editor
+ * @author TestAccount666
+ */
+
+/* The same eight variables Sunbird's presets set. Everything else (hover,
+   selection, input and border shades) is derived from them. */
+:root {
+    --bg-tertiary: #000000;
+    --bg-secondary: #0a0a0a;
+    --bg-primary: #000000;
+    --bg-elevated: #141414;
+    --accent-color: #7c1523;
+    --text-normal: #cccccc;
+    --text-muted: #aa7777;
+    --ui-border-color: #7c152366;
+
+    /* Message box and user panel island outline, unfocused. */
+    --border-muted: #7c1523;
+    /* Message box outline when focused. Discord also draws separators and
+       context menu borders with it. */
+    --border-subtle: #b51f34;
+
+    /* Search bar and other text fields: unfocused, then focused. */
+    --input-border-default: #7c1523;
+    --input-border-active: #b51f34;
+    --input-border-hover: #8c1828;
+    --input-border-readonly: #7c152333;
+
+    /* Thread tree lines in the channel list. The curved parts are outlines
+       and follow #app-body::box below; these are the straight fills. */
+    --spine-default: #b51f34;
+    --thread-channel-spine: #b51f34;
+}
+
+/* The island border around the panels has a hard-coded color that no token
+   reaches. #app-body paints it, but ::box also recolors every outline painted
+   inside it, so the message box and search bar lose their focus colors.
+   Delete this rule to keep a grey island border and the focus colors. */
+#app-body::box {
+    border-color: var(--border-subtle);
+}
